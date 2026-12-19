@@ -98,6 +98,7 @@ window.__ModuleLoader__.load({
         generatingHint: '正在读取当前上下文',
         reportFailed: '这次没播报出来：{message}',
         reportTokens: '输出 {n} tokens',
+        reportMadeAt: '生成于 {time}',
         thinking: '正在思考…',
         understanding: '正在理解你的要求…',
         organizing: '正在整理思路…',
@@ -211,6 +212,7 @@ window.__ModuleLoader__.load({
         generatingHint: 'Reading the current context',
         reportFailed: 'This report failed: {message}',
         reportTokens: '{n} output tokens',
+        reportMadeAt: 'Written at {time}',
         thinking: 'Thinking…',
         understanding: 'Reading your request…',
         organizing: 'Putting thoughts together…',
@@ -1151,6 +1153,7 @@ window.__ModuleLoader__.load({
       const meta = []
       if (r.model) meta.push(r.model)
       if (r.usage && typeof r.usage.outputTokens === 'number' && r.usage.outputTokens > 0) meta.push(t(lang, 'reportTokens', { n: r.usage.outputTokens }))
+      meta.push(t(lang, 'reportMadeAt', { time: formatClock(r.time) }))
       return h('li', { className: 'pw-item' + (props.latest ? ' is-latest' : ''), 'data-kind': kind },
         h('div', { className: 'pw-rail' },
           h('span', { className: 'pw-node' }, h(Glyph, { name: 'spark', size: 13 })),
@@ -1159,7 +1162,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'pw-card' },
           h('div', { className: 'pw-card-top' },
             h('span', { className: 'pw-kind' }, t(lang, 'reportKind') + ' · ' + triggerLabel(r.trigger, lang)),
-            h('time', { className: 'pw-time' }, formatClock(r.time))
+            h('time', { className: 'pw-time', title: t(lang, 'reportMadeAt', { time: formatClock(r.time) }) }, formatAgo(r.time, props.now, lang))
           ),
           h('div', { className: 'pw-card-text' }, r.text),
           meta.length ? h('div', { className: 'pw-card-meta' }, meta.join(' · ')) : null
@@ -1327,7 +1330,7 @@ window.__ModuleLoader__.load({
             ordered.length === 0
               ? h(EmptyView, { lang, running: view.running })
               : h('ul', { className: 'pw-feed' },
-                  ordered.map((r, i) => h(ReportItem, { key: r.id, report: r, lang, latest: i === 0 }))
+                  ordered.map((r, i) => h(ReportItem, { key: r.id, report: r, lang, latest: i === 0, now }))
                 )
           )
         )

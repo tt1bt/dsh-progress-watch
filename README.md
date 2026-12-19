@@ -20,12 +20,12 @@
 dsh plugin --profile <你的 profile> add github:tt1bt/dsh-progress-watch
 ```
 
-也可以从 [Releases](https://github.com/tt1bt/dsh-progress-watch/releases) 下载 `dsh-progress-watch-0.1.0.tgz`，把它或它的链接作为安装源。
+也可以从 [Releases](https://github.com/tt1bt/dsh-progress-watch/releases) 下载 `dsh-progress-watch-0.1.1.tgz`，把它或它的链接作为安装源。
 
 ## 两种内容
 
 - **实时状态卡**（本地，不花 token）：正在工作 / 等你确认 / 这一轮做完了 / 遇到问题，此刻的动作（如“正在运行命令”）、持续计时、轮次、步骤、上次播报时间。工作时有一圈轻轻呼吸的光环和缓慢扫过的灯光。
-- **模型播报**（调用模型）：右侧栏的「进度播报」流里，每一条都是模型看完当前上下文后写出的 2~3 句自然语言汇报。不是模板拼出来的。
+- **模型播报**（调用模型）：右侧栏的「进度播报」流里，每一条都是模型看完当前上下文后写出的 2~3 句自然语言汇报。不是模板拼出来的。每张卡片右上角显示这条播报是多久之前生成的（刚刚 / N 秒前 / N 分钟前，随真实时间更新），卡片底部保留生成时刻、模型名与输出 token 数。
 
 ## 什么时候会调用模型
 

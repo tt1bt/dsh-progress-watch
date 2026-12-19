@@ -18,7 +18,7 @@
   - 不写 session log，不注册工具/系统提示；`purpose` 与主请求区分开，避免被其他插件的“主请求”监听器误认。
 - `client.js`（浏览器半）：
   - 实时状态卡：仍然由 `binding.eventSource` 的事件折叠得到（本地、不花 token）：状态、动作、计时、轮次步骤。
-  - 播报流：只显示**模型返回的**文本。每条 `{ id, time, text, trigger, model, provider, usage? }` 存在 localStorage（`dsh-progress-watch.v4.reports.<sessionId>`），最多 100 条。v4 前缀同时弃用早期可能含工具调用标记的 v3 记录。
+  - 播报流：只显示**模型返回的**文本。每条 `{ id, time, text, trigger, model, provider, usage? }` 存在 localStorage（`dsh-progress-watch.v4.reports.<sessionId>`），最多 100 条。v4 前缀同时弃用早期可能含工具调用标记的 v3 记录。每张卡片右上角显示相对生成时刻（`formatAgo(r.time, now, lang)`：刚刚 / N 秒前 / N 分钟前，随 `now` 每秒更新），该条播报的生成时刻保留在卡片底部小字「生成于 HH:MM:SS」与 `title` 中。
   - 设置（`dsh-progress-watch.v2.settings`）：`{ intervalSeconds, stepEvery, turnEnd, autoOpen, paused, model }`，`model` 形如 `provider :: modelId`，空串=跟随当前会话。
   - 调度（watcher.tick，每秒）：
     - 若 `!paused && !inflight && now >= nextAttemptAt`：
