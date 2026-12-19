@@ -1,0 +1,4 @@
+# dsh-progress-watch bundle patch: one client-only plugin row.
+- insert:
+    - id: progress-watch
+      name: dsh-progress-watch

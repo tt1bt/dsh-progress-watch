@@ -1,0 +1,126 @@
+// Host-half checks for 进度守望: transcript shaping, prompt assembly and the
+// generate round-trip (with a fake llm so no model is called).
+import assert from 'node:assert/strict'
+import { __testing, apply } from '../index.js'
+
+const { buildTranscript, buildPrompt } = __testing
+
+// 1. transcript keeps user/assistant/tool text, drops prompts, reasoning and injections
+const history = [
+  { role: 'system', content: [{ type: 'text', text: 'TOP SECRET SYSTEM PROMPT' }] },
+  { role: 'developer', content: [{ type: 'text', text: 'DEVELOPER PROMPT' }] },
+  { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '请修复这个 bug' }] },
+  { role: 'user', source: { kind: 'system-reminder' }, content: [{ type: 'text', text: 'INJECTED REMINDER' }] },
+  { role: 'assistant', content: [{ type: 'reasoning', text: 'PRIVATE REASONING' }, { type: 'text', text: '我先看一下代码。' }, { type: 'tool-call', name: 'read', arguments: '{"file_path":"src/app.js"}' }] },
+  { role: 'tool', isError: true, content: [{ type: 'text', text: 'ENOENT' }] },
+  { role: 'assistant', content: [{ type: 'text', text: '已经定位到原因了。' }] },
+]
+const transcript = buildTranscript(history)
+assert.ok(transcript.includes('用户：请修复这个 bug'))
+assert.ok(transcript.includes('助手：我先看一下代码。'))
+assert.ok(transcript.includes('[调用工具 read] {"file_path":"src/app.js"}'))
+assert.ok(transcript.includes('工具结果（失败）：ENOENT'))
+assert.ok(transcript.includes('助手：已经定位到原因了。'))
+for (const hidden of ['TOP SECRET SYSTEM PROMPT', 'DEVELOPER PROMPT', 'INJECTED REMINDER', 'PRIVATE REASONING']) {
+  assert.ok(!transcript.includes(hidden), 'transcript leaked: ' + hidden)
+}
+assert.equal(buildTranscript([]), '')
+
+// 2. long histories are cut to the newest ~7000 characters, and the latest user ask is kept
+const long = []
+for (let i = 0; i < 200; i++) {
+  long.push({ role: 'assistant', content: [{ type: 'text', text: '助手输出 ' + i + ' ' + 'x'.repeat(300) }] })
+}
+const cut = buildTranscript(long)
+assert.ok(cut.length <= 7000 + 20, 'transcript should stay near the budget, got ' + cut.length)
+assert.ok(cut.includes('助手输出 199'), 'newest entry kept')
+assert.ok(!cut.includes('助手输出 0 '), 'oldest entry dropped')
+
+const withOldUser = [
+  { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '最开始的用户要求' }] },
+  ...long,
+]
+const cut2 = buildTranscript(withOldUser)
+assert.ok(cut2.startsWith('用户最近的要求：最开始的用户要求'), 'latest user ask is prepended when the tail is cut')
+
+// 3. prompts carry the transcript + hint, with a dedicated system instruction
+const zh = buildPrompt('zh', 'timer', transcript, '正在查看文件 · src/app.js')
+assert.ok(zh.system.includes('进度播报员'))
+assert.ok(zh.user.includes(transcript))
+assert.ok(zh.user.includes('正在查看文件 · src/app.js'))
+assert.ok(zh.user.includes('2~3 句'))
+const en = buildPrompt('en', 'turnEnd', transcript, 'Reading a file')
+assert.ok(en.system.includes('progress reporter'))
+assert.ok(en.user.includes(transcript))
+assert.ok(en.user.includes('Reading a file'))
+assert.ok(en.user.includes('2–3 short sentences'))
+
+// 4. generate sends only the reporter prompt (no raw history, no tools) and returns plain text
+let captured = null
+let registered = null
+const agent = {
+  model: { current: () => ({ provider: 'fake-provider', model: 'fake-model' }) },
+  session: {
+    deriveMessages: () => history,
+    requestHeader: () => ({ config: { provider: 'fake-provider', model: 'fake-model' } }),
+  },
+}
+const ctx = {
+  agents: { get: (id) => (id === 'session-1' ? agent : undefined) },
+  llm: {
+    async prepareCall(config, signal, configure) {
+      const extra = configure ? configure({}, { defaultMaxTokens: 2000 }) : {}
+      return {
+        config: { maxTokens: 400, ...extra },
+        stream(options) {
+          captured = options
+          return (async function* () {
+            yield { type: 'text-delta', index: 0, text: '模型正在' }
+            yield { type: 'text-delta', index: 0, text: '修复 bug，下一步会运行测试。' }
+            yield { type: 'block-end', index: 0, block: { type: 'text', text: '模型正在修复 bug，下一步会运行测试。' } }
+            yield { type: 'usage', usage: { inputTokens: 120, outputTokens: 18 } }
+            yield { type: 'finish', reason: { kind: 'stop' } }
+          })()
+        },
+      }
+    },
+    listProviders: () => [],
+    listModels: async () => [],
+  },
+  effect(fn) { return fn() },
+  inject(deps, callback) {
+    if (deps.includes('connection')) {
+      callback({ connection: { rpc: { handle(channel, handler) { assert.equal(channel, '/progress-watch'); registered = handler } } } })
+    }
+  },
+}
+apply(ctx)
+assert.ok(registered, 'rpc channel registered')
+const response = await registered('generate', {
+  sessionId: 'session-1', trigger: 'timer', language: 'zh', model: null,
+  hint: '正在修改文件 · index.js · 第 2 轮 · 第 3 步',
+}, new AbortController().signal, { principal: { kind: 'owner' } })
+assert.equal(response.ok, true, JSON.stringify(response))
+assert.equal(response.value.text, '模型正在修复 bug，下一步会运行测试。')
+assert.equal(response.value.model, 'fake-model')
+assert.equal(response.value.usage.outputTokens, 18)
+assert.ok(captured, 'model was called')
+assert.ok(captured.system.includes('进度播报员'))
+assert.equal(captured.messages.length, 1, 'only the reporter user message is sent')
+assert.equal(captured.messages[0].role, 'user')
+assert.ok(captured.messages[0].content[0].text.includes('请修复这个 bug'))
+assert.ok(captured.messages[0].content[0].text.includes('正在修改文件 · index.js'))
+assert.equal(captured.tools, undefined, 'no tool definitions')
+const wire = JSON.stringify(captured.messages)
+assert.ok(!wire.includes('TOP SECRET SYSTEM PROMPT'))
+assert.ok(!wire.includes('PRIVATE REASONING'))
+assert.ok(!wire.includes('INJECTED REMINDER'))
+assert.equal(captured.sessionId, 'session-1')
+assert.equal(captured.purpose, 'progress-watch-report')
+
+// 5. non-owner requests are refused
+const denied = await registered('generate', { sessionId: 'session-1' }, new AbortController().signal, { principal: { kind: 'guest' } })
+assert.equal(denied.ok, false)
+assert.equal(denied.error.code, 'progress-watch/forbidden')
+
+console.log('progress-watch host checks passed')

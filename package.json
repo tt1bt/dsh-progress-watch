@@ -1,0 +1,57 @@
+{
+  "name": "dsh-progress-watch",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A right-sidebar watchtower for DeepSeek Harness: live session status, plus short progress reports written by the current model after enough time and steps.",
+  "license": "MIT",
+  "author": "tt1bt",
+  "homepage": "https://github.com/tt1bt/dsh-progress-watch#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tt1bt/dsh-progress-watch.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tt1bt/dsh-progress-watch/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "progress",
+    "sidebar"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "docs",
+    "test",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  }
+}

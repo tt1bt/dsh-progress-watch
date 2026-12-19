@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Progress watch",
+    "description": "A right-sidebar watchtower for the current session: live status, plus short progress reports written by the current model every so often. By default the model is called only after at least 60 seconds AND 5 completed steps; a turn end also triggers a report. Interval, step threshold and reporting model are configurable. Each report sends the current context and costs extra tokens."
+  }
+}
