@@ -20,7 +20,7 @@
 dsh plugin --profile <你的 profile> add github:tt1bt/dsh-progress-watch
 ```
 
-也可以从 [Releases](https://github.com/tt1bt/dsh-progress-watch/releases) 下载 `dsh-progress-watch-0.1.1.tgz`，把它或它的链接作为安装源。
+也可以从 [Releases](https://github.com/tt1bt/dsh-progress-watch/releases) 下载 `dsh-progress-watch-0.2.0.tgz`，把它或它的链接作为安装源。
 
 ## 两种内容
 
@@ -44,21 +44,24 @@ dsh plugin --profile <你的 profile> add github:tt1bt/dsh-progress-watch
 - **汇报间隔**：30 秒 / 1 分钟 / 2 分钟 / 5 分钟
 - **累计步数门槛**：关闭 / 每 3 步 / 每 5 步 / 每 10 步
 - **汇报模型**：默认「跟随当前会话」的模型；也可以从列表里固定选一个（provider + model）
+- **播报风格提示词**：写一段自己的风格要求（最多 500 字，例如“语气轻松一点，每条不超过 40 个字”），会作为附加要求随每次模型播报发送；留空用默认风格。旁边有「简洁 / 详细 / 轻松」三个预设可一键填入，也能随时「清空」恢复默认
 - **一轮结束时汇报**、**开始工作时自动打开守望**、**暂停自动汇报**
 
 暂停只停自动调用，实时状态和计时仍会更新，并显示「自动汇报已暂停 · 继续汇报」。
 
+![播报风格提示词设置](docs/preview-style.png)
+
 ## 它是怎么调用模型的
 
 - 宿主半（`index.js`）注册了私有 RPC 通道 `/progress-watch`，只接受 owner 权限的浏览器请求。
-- `generate` 请求到达时：从 `agent.session.deriveMessages()` 中摘出最近约 7000 字的纯文本记录（用户要求、助手文字、工具调用摘要与结果；跳过 system/developer 提示、思考块与注入内容），加上界面传来的实时状态，放进一条“你是进度播报员，请用 2~3 句告诉我现在在做什么……”的请求；用 `ctx.llm.prepareCall` 做一次**不带工具**、使用独立 system 提示的普通模型调用（`purpose: 'progress-watch-report'`），把返回的纯文本交回浏览器。播报员不是主助手，不会继续任务，也不会拿到工具定义。
+- `generate` 请求到达时：从 `agent.session.deriveMessages()` 中摘出最近约 7000 字的纯文本记录（用户要求、助手文字、工具调用摘要与结果；跳过 system/developer 提示、思考块与注入内容），加上界面传来的实时状态，放进一条“你是进度播报员，请用 2~3 句告诉我现在在做什么……”的请求；用 `ctx.llm.prepareCall` 做一次**不带工具**、使用独立 system 提示的普通模型调用（`purpose: 'progress-watch-report'`），把返回的纯文本交回浏览器。播报员不是主助手，不会继续任务，也不会拿到工具定义。设置里写了播报风格提示词时，会作为附加风格要求附在请求末尾（只调整语气、措辞或详略，不覆盖前面的规则）。
 - 不写入会话日志，不改变主对话，不调用任何工具；不会触发主任务继续执行。
 - **每次汇报都会携带当前会话上下文并消耗额外 token**（与主会话使用同一模型时按该模型计费）。这是用户明确要求的功能，也是它的主要成本。
 - 主会话上下文太长时可能因模型上限或限流失败；失败会显示一行提示，30 秒后随下一次触发自动重试。
 
 ## 数据
 
-- 播报记录按会话存在浏览器 `localStorage`：键前缀 `dsh-progress-watch.v4.reports.`，最多 100 条；设置键 `dsh-progress-watch.v2.settings`。清除站点数据会一并清掉。
+- 播报记录按会话存在浏览器 `localStorage`：键前缀 `dsh-progress-watch.v4.reports.`，最多 100 条；设置键 `dsh-progress-watch.v2.settings`（含自定义风格提示词 `stylePrompt`）。清除站点数据会一并清掉。
 - 每条播报包含：时间、模型写的正文、触发类型（定时 / 完成 / 此刻）、使用的模型名，以及可选的输出 token 数。
 
 ## 入口

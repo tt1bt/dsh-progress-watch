@@ -79,13 +79,21 @@ for (const [kind, want] of Object.entries(ends)) {
 }
 
 // 6. settings normalization (new model-report shape)
-const s = T.normalizeSettings({ intervalSeconds: 999, stepEvery: 4, turnEnd: false, autoOpen: 0, paused: 'yes', model: 'p :: m' })
-assert.deepEqual(s, { intervalSeconds: 60, stepEvery: 5, turnEnd: false, autoOpen: true, paused: false, model: 'p :: m' })
+const s = T.normalizeSettings({ intervalSeconds: 999, stepEvery: 4, turnEnd: false, autoOpen: 0, paused: 'yes', model: 'p :: m', stylePrompt: '语气轻松' })
+assert.deepEqual(s, { intervalSeconds: 60, stepEvery: 5, turnEnd: false, autoOpen: true, paused: false, model: 'p :: m', stylePrompt: '语气轻松' })
 assert.equal(T.normalizeSettings({}).stepEvery, 5)
 assert.equal(T.normalizeSettings({ stepEvery: 0 }).stepEvery, 0)
 assert.equal(T.normalizeSettings({ stepEvery: 10 }).stepEvery, 10)
 assert.deepEqual(T.parseModelSetting('deepseek :: deepseek-chat'), { provider: 'deepseek', id: 'deepseek-chat' })
 assert.equal(T.parseModelSetting(''), null)
+assert.equal(T.normalizeSettings({ stylePrompt: 'x'.repeat(900) }).stylePrompt.length, T.MAX_STYLE_PROMPT)
+assert.equal(T.normalizeSettings({ stylePrompt: 123 }).stylePrompt, '')
+assert.ok(T.STYLE_PRESETS.zh.length >= 3 && T.STYLE_PRESETS.en.length === T.STYLE_PRESETS.zh.length)
+
+// 6b. relative report age used on feed cards
+assert.equal(T.formatAgo(1000, 1500, 'zh'), '刚刚')
+assert.equal(T.formatAgo(1000, 29000, 'zh'), '28 秒前')
+assert.equal(T.formatAgo(1000, 126000, 'zh'), '2 分钟前')
 
 // 7. step counting after the last report cut
 assert.equal(T.countStepsAfter(entries, -1), 1)

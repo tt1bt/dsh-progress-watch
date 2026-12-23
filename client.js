@@ -25,9 +25,22 @@ window.__ModuleLoader__.load({
     const MAX_REPORTS = 100
     const TURN_END_MIN_GAP_MS = 15000
     const RETRY_BACKOFF_MS = 30000
-    const DEFAULT_SETTINGS = { intervalSeconds: 60, stepEvery: 5, turnEnd: true, autoOpen: true, paused: false, model: '' }
+    const DEFAULT_SETTINGS = { intervalSeconds: 60, stepEvery: 5, turnEnd: true, autoOpen: true, paused: false, model: '', stylePrompt: '' }
     const INTERVAL_CHOICES = [30, 60, 120, 300]
     const STEP_CHOICES = [0, 3, 5, 10]
+    const MAX_STYLE_PROMPT = 500
+    const STYLE_PRESETS = {
+      zh: [
+        { label: '简洁', text: '尽量简短：一句话说清现在在做什么，最多 30 个字。' },
+        { label: '详细', text: '说得具体一些：补充刚完成了什么、接下来要做什么，可以写 3~4 句。' },
+        { label: '轻松', text: '语气轻松活泼一点，像朋友报平安那样，可以带一点俏皮的比喻，但别夸张。' },
+      ],
+      en: [
+        { label: 'Short', text: 'Keep it very short: one sentence on what is happening now, at most 20 words.' },
+        { label: 'Detailed', text: 'Be a bit more detailed: say what was just finished and what comes next, in 3–4 sentences.' },
+        { label: 'Playful', text: 'Use a light, playful tone, like a friend checking in, with a small touch of humour — not over the top.' },
+      ],
+    }
 
     // ------------------------------------------------------------------ copy
 
@@ -79,6 +92,11 @@ window.__ModuleLoader__.load({
         modelFollow: '跟随当前会话',
         modelLoading: '正在读取模型列表…',
         modelLoadFailed: '读取模型列表失败，仍可跟随当前会话',
+        styleTitle: '播报风格提示词',
+        styleHint: '附加到每次播报的提示词里，只影响语气、措辞或详略；留空使用默认风格',
+        stylePlaceholder: '例如：语气轻松一点，每条不超过 40 个字，先说结论再补一句原因。',
+        styleClear: '清空',
+        styleCount: '{n} / {max} 字',
         turnEndToggle: '一轮结束时汇报',
         turnEndHint: '如果刚刚才汇报过，会跳过这一次',
         autoOpenToggle: '开始工作时自动打开守望',
@@ -193,6 +211,11 @@ window.__ModuleLoader__.load({
         modelFollow: 'Follow this session',
         modelLoading: 'Loading models…',
         modelLoadFailed: 'Could not load models; following the session still works',
+        styleTitle: 'Report style prompt',
+        styleHint: 'Added to every report prompt; only changes tone, wording or level of detail. Leave empty for the default style',
+        stylePlaceholder: 'e.g. Keep it light: under 30 words, lead with the conclusion.',
+        styleClear: 'Clear',
+        styleCount: '{n} / {max}',
         turnEndToggle: 'Report when a turn ends',
         turnEndHint: 'Skipped when a report was just written',
         autoOpenToggle: 'Open watch when work starts',
@@ -368,6 +391,7 @@ window.__ModuleLoader__.load({
         autoOpen: r.autoOpen !== false,
         paused: r.paused === true,
         model: typeof r.model === 'string' ? r.model : '',
+        stylePrompt: typeof r.stylePrompt === 'string' ? r.stylePrompt.slice(0, MAX_STYLE_PROMPT) : '',
       }
     }
 
@@ -695,6 +719,7 @@ window.__ModuleLoader__.load({
           language: lang,
           model: parseModelSetting(settings.model),
           hint,
+          stylePrompt: typeof settings.stylePrompt === 'string' ? settings.stylePrompt : '',
         }
         Promise.resolve()
           .then(() => {
@@ -1070,6 +1095,16 @@ window.__ModuleLoader__.load({
 .pw-setting-hint{display:block;font-size:11.5px;color:var(--dsw-alias-label-secondary);margin-top:1px}
 .pw-select{height:30px;max-width:170px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;padding:0 6px}
 .pw-select:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.pw-setting.pw-style{display:block}
+.pw-style-input{display:block;width:100%;min-height:62px;margin-top:6px;padding:7px 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.55;resize:vertical;box-sizing:border-box}
+.pw-style-input::placeholder{color:var(--dsw-alias-label-secondary);opacity:.75}
+.pw-style-input:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.pw-style-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
+.pw-preset-btn{height:24px;padding:0 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;cursor:pointer}
+.pw-preset-btn:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.pw-preset-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.pw-style-count{margin-left:auto;font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pw-style-clear[disabled]{opacity:.45;cursor:default;text-decoration:none}
 .pw-switch{position:relative;flex:none;width:38px;height:22px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);transition:background .18s ease;padding:0}
 .pw-switch::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-label-secondary);transition:transform .18s ease,background .18s ease}
 .pw-switch[data-on="true"]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 75%,transparent);border-color:transparent}
@@ -1240,6 +1275,31 @@ window.__ModuleLoader__.load({
             value: modelValue,
             onChange: (e) => hub.updateSettings({ model: e.target.value }),
           }, modelOptions)
+        ),
+        h('div', { className: 'pw-setting pw-style' },
+          h('div', { className: 'pw-setting-name' }, t(lang, 'styleTitle')),
+          h('div', { className: 'pw-setting-hint' }, t(lang, 'styleHint')),
+          h('textarea', {
+            className: 'pw-style-input',
+            rows: 3,
+            maxLength: MAX_STYLE_PROMPT,
+            value: settings.stylePrompt || '',
+            placeholder: t(lang, 'stylePlaceholder'),
+            'aria-label': t(lang, 'styleTitle'),
+            onChange: (e) => hub.updateSettings({ stylePrompt: e.target.value }),
+          }),
+          h('div', { className: 'pw-style-tools' },
+            (STYLE_PRESETS[lang] || STYLE_PRESETS.zh).map(p => h('button', {
+              type: 'button', key: p.label, className: 'pw-preset-btn', title: p.text,
+              onClick: () => hub.updateSettings({ stylePrompt: p.text }),
+            }, p.label)),
+            h('span', { className: 'pw-style-count' }, t(lang, 'styleCount', { n: (settings.stylePrompt || '').length, max: MAX_STYLE_PROMPT })),
+            h('button', {
+              type: 'button', className: 'pw-link-btn pw-style-clear',
+              disabled: !settings.stylePrompt,
+              onClick: () => hub.updateSettings({ stylePrompt: '' }),
+            }, t(lang, 'styleClear'))
+          )
         ),
         row(settings.turnEnd, 'turnEndToggle', 'turnEndHint', () => hub.updateSettings({ turnEnd: !settings.turnEnd })),
         row(settings.autoOpen, 'autoOpenToggle', 'autoOpenHint', () => hub.updateSettings({ autoOpen: !settings.autoOpen })),
@@ -1421,7 +1481,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight', 'sessions', 'connection'],
       apply,
-      __testing: { analyzeEntries, describeActivity, describeStatus, normalizeSettings, parseModelSetting, countStepsAfter, formatElapsed, STR },
+      __testing: { analyzeEntries, describeActivity, describeStatus, normalizeSettings, parseModelSetting, countStepsAfter, formatElapsed, formatAgo, STR, STYLE_PRESETS, MAX_STYLE_PROMPT },
     }
   },
 })

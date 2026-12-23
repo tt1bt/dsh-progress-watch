@@ -19,7 +19,7 @@
 - `client.js`（浏览器半）：
   - 实时状态卡：仍然由 `binding.eventSource` 的事件折叠得到（本地、不花 token）：状态、动作、计时、轮次步骤。
   - 播报流：只显示**模型返回的**文本。每条 `{ id, time, text, trigger, model, provider, usage? }` 存在 localStorage（`dsh-progress-watch.v4.reports.<sessionId>`），最多 100 条。v4 前缀同时弃用早期可能含工具调用标记的 v3 记录。每张卡片右上角显示相对生成时刻（`formatAgo(r.time, now, lang)`：刚刚 / N 秒前 / N 分钟前，随 `now` 每秒更新），该条播报的生成时刻保留在卡片底部小字「生成于 HH:MM:SS」与 `title` 中。
-  - 设置（`dsh-progress-watch.v2.settings`）：`{ intervalSeconds, stepEvery, turnEnd, autoOpen, paused, model }`，`model` 形如 `provider :: modelId`，空串=跟随当前会话。
+  - 设置（`dsh-progress-watch.v2.settings`）：`{ intervalSeconds, stepEvery, turnEnd, autoOpen, paused, model, stylePrompt }`，`model` 形如 `provider :: modelId`，空串=跟随当前会话；`stylePrompt` 是用户自定义的播报风格提示词（最多 500 字，留空=默认风格），每次 `generate` 随 payload 发给宿主，由 `buildPrompt(..., style)` 作为「额外风格要求」附在请求末尾（只调整语气、措辞或详略，不覆盖「只读记录、不调用工具、不继续任务」等规则）。设置面板提供多行输入框、字数计数、「简洁 / 详细 / 轻松」三个预设一键填入与「清空」按钮，改动即时写入 localStorage 并在下一次播报生效。
   - 调度（watcher.tick，每秒）：
     - 若 `!paused && !inflight && now >= nextAttemptAt`：
       - 有 `pendingTrigger`（turnEnd）→ 生成；
