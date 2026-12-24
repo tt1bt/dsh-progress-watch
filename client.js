@@ -74,6 +74,8 @@ window.__ModuleLoader__.load({
         justNow: '刚刚',
         secondsAgo: '{n} 秒前',
         minutesAgo: '{n} 分钟前',
+        hoursAgo: '{n} 小时前',
+        daysAgo: '{n} 天前',
         feed: '进度播报',
         recordNow: '让模型汇报',
         recordNowHint: '现在调用模型，告诉我它在做什么',
@@ -193,6 +195,8 @@ window.__ModuleLoader__.load({
         justNow: 'just now',
         secondsAgo: '{n}s ago',
         minutesAgo: '{n}m ago',
+        hoursAgo: '{n}h ago',
+        daysAgo: '{n}d ago',
         feed: 'Progress feed',
         recordNow: 'Ask the model',
         recordNowHint: 'Call the model now and ask what it is doing',
@@ -332,7 +336,9 @@ window.__ModuleLoader__.load({
       const s = Math.max(0, Math.floor((now - ts) / 1000))
       if (s < 3) return t(lang, 'justNow')
       if (s < 60) return t(lang, 'secondsAgo', { n: s })
-      return t(lang, 'minutesAgo', { n: Math.floor(s / 60) })
+      if (s < 3600) return t(lang, 'minutesAgo', { n: Math.floor(s / 60) })
+      if (s < 86400) return t(lang, 'hoursAgo', { n: Math.floor(s / 3600) })
+      return t(lang, 'daysAgo', { n: Math.floor(s / 86400) })
     }
 
     function textOf(content) {

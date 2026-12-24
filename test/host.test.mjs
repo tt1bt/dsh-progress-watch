@@ -65,6 +65,7 @@ assert.ok(styledEn.user.includes('Keep it playful.'))
 // 4. generate sends only the reporter prompt (no raw history, no tools) and returns plain text
 let captured = null
 let registered = null
+let rpcDeps = null
 const agent = {
   model: { current: () => ({ provider: 'fake-provider', model: 'fake-model' }) },
   session: {
@@ -97,11 +98,13 @@ const ctx = {
   effect(fn) { return fn() },
   inject(deps, callback) {
     if (deps.includes('connection')) {
+      rpcDeps = deps
       callback({ connection: { rpc: { handle(channel, handler) { assert.equal(channel, '/progress-watch'); registered = handler } } } })
     }
   },
 }
 apply(ctx)
+assert.ok(rpcDeps.includes('webServer'), 'rpc registration waits for webServer as well as connection')
 assert.ok(registered, 'rpc channel registered')
 const response = await registered('generate', {
   sessionId: 'session-1', trigger: 'timer', language: 'zh', model: null,

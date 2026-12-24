@@ -271,7 +271,9 @@ export function apply(ctx) {
     controllers.clear()
   }, 'progress-watch: host cleanup')
 
-  ctx.inject(['connection'], (scope) => {
+  // Inject both services: rpc.handle mounts onto webServer immediately, so running
+  // with only `connection` ready races WebServer startup and can silently drop the route.
+  ctx.inject(['connection', 'webServer'], (scope) => {
     scope.connection.rpc.handle(CHANNEL, async (method, payload, signal, peer) => {
       if (peer.principal.kind !== 'owner') {
         return { ok: false, error: { code: 'progress-watch/forbidden', message: '进度守望只接受所有者请求。', details: {} } }

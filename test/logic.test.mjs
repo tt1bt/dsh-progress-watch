@@ -94,6 +94,14 @@ assert.ok(T.STYLE_PRESETS.zh.length >= 3 && T.STYLE_PRESETS.en.length === T.STYL
 assert.equal(T.formatAgo(1000, 1500, 'zh'), '刚刚')
 assert.equal(T.formatAgo(1000, 29000, 'zh'), '28 秒前')
 assert.equal(T.formatAgo(1000, 126000, 'zh'), '2 分钟前')
+assert.equal(T.formatAgo(1000, 1000 + 59 * 60 * 1000, 'zh'), '59 分钟前')
+assert.equal(T.formatAgo(1000, 1000 + 60 * 60 * 1000, 'zh'), '1 小时前')
+assert.equal(T.formatAgo(1000, 1000 + 23 * 3600 * 1000 + 59 * 60 * 1000, 'zh'), '23 小时前')
+assert.equal(T.formatAgo(1000, 1000 + 24 * 3600 * 1000, 'zh'), '1 天前')
+assert.equal(T.formatAgo(1000, 1000 + 5 * 86400 * 1000, 'zh'), '5 天前')
+assert.equal(T.formatAgo(1000, 1000 + 3 * 3600 * 1000, 'en'), '3h ago')
+assert.equal(T.formatAgo(1000, 1000 + 2 * 86400 * 1000, 'en'), '2d ago')
+assert.equal(T.formatAgo(0, 5000, 'zh'), '—')
 
 // 7. step counting after the last report cut
 assert.equal(T.countStepsAfter(entries, -1), 1)
