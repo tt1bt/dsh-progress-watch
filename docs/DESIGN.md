@@ -28,7 +28,8 @@
     - `turnEnd`：`analyze()` 发现新的 `turnEnd.seq > lastSeenSeq`，且 settings.turnEnd、未暂停、距上次 ≥ 15 秒时置 `pendingTrigger='turnEnd'`。
     - 成功后 `lastReportAt = report.time`、`lastReportSeq = 开始生成时的 maxSeq`（生成期间新完成的步骤算下一条）；失败后 `nextAttemptAt = now + 30s` 并显示错误提示。
     - 手动「让模型汇报」：不受暂停/门槛影响，直接 `startGenerate('manual')`。
-  - 私下提问（`askQuestion` + `QaSection`）：面板最底部普通流式输入框（不用 `position: sticky` 悬浮，避免在半透明毛玻璃主题下透出底层文字造成重影），Enter 发送（兼容中文输入法 `isComposing` 不触发发送）、Shift+Enter 换行；回答正序显示在输入框正上方，最新一条贴底。问答存在独立 localStorage 键 `dsh-progress-watch.v1.qa.<sessionId>`（最多 30 条），**不修改 `lastReportAt` / `lastReportSeq`**，不影响自动播报调度，也不受「暂停自动播报」限制。并发锁 `askController` 与播报 `inflight` 独立；请求带最近 3 轮问答记录作追问上下文、当前精简工作记录（12000 字预算）与实时状态 hint。宿主 `ask` 用独立的讲解者 system 提示（`purpose: 'progress-watch-ask'`、`maxTokens` 1800、最长文本 4000 字、超时 120 秒），允许 Markdown 代码块与列表，前端用 `parseRichText` / `parseInlineCode` 纯函数渲染成 `<pre>` / `<code>`（纯 React 文本节点，无 HTML 注入风险）。
+  - 标签切换（`settings.activeTab`）：Hero 状态卡下方固定一排「进度播报 / 私下提问」标签（`role="tablist"`），互斥切换原播报流和 `QaSection`；选择存入 `settings.activeTab`（默认 `'reports'`），刷新后保持上次标签。在「私下提问」标签收到新播报时只亮「进度播报」标签的小圆点（`hasNew`），不自动切换。选中样式用品牌色浅底 + 文字 + 内描边，避免半透明主题下选中态对比不足。
+  - 私下提问（`askQuestion` + `QaSection`）：输入框固定在标签面板**顶部**（切过去立刻可见可打字，无需滚到底；普通流式布局，不用 `position: sticky` 避免半透明主题透字重叠），Enter 发送（兼容中文输入法 `isComposing` 不触发发送）、Shift+Enter 换行；问答卡片倒序显示在输入框下方，最新一条紧贴输入框，底部不再重复标题头。问答存在独立 localStorage 键 `dsh-progress-watch.v1.qa.<sessionId>`（最多 30 条），**不修改 `lastReportAt` / `lastReportSeq`**，不影响自动播报调度，也不受「暂停自动播报」限制。并发锁 `askController` 与播报 `inflight` 独立；请求带最近 3 轮问答记录作追问上下文、当前精简工作记录（12000 字预算）与实时状态 hint。宿主 `ask` 用独立的讲解者 system 提示（`purpose: 'progress-watch-ask'`、`maxTokens` 1800、最长文本 4000 字、超时 120 秒），允许 Markdown 代码块、列表与加粗，前端用 `parseRichText` / `parseInlineCode` 纯函数渲染成 `<pre>` / `<code>` / `<strong>`（纯 React 文本节点，无 HTML 注入风险）。
   - 自动打开、标题栏按钮、引导页、设置面板、无障碍等沿用 v1。
 
 ## 为什么是“时间 + 步数”双门槛

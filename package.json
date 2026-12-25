@@ -1,6 +1,6 @@
 {
   "name": "dsh-progress-watch",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "A right-sidebar watchtower for DeepSeek Harness: live session status, plus short progress reports written by the current model after enough time and steps.",
   "license": "MIT",

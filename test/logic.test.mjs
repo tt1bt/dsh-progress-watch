@@ -80,8 +80,11 @@ for (const [kind, want] of Object.entries(ends)) {
 
 // 6. settings normalization (new model-report shape)
 const s = T.normalizeSettings({ intervalSeconds: 999, stepEvery: 4, turnEnd: false, autoOpen: 0, paused: 'yes', model: 'p :: m', stylePrompt: '语气轻松' })
-assert.deepEqual(s, { intervalSeconds: 60, stepEvery: 5, turnEnd: false, autoOpen: true, paused: false, model: 'p :: m', stylePrompt: '语气轻松' })
+assert.deepEqual(s, { intervalSeconds: 60, stepEvery: 5, turnEnd: false, autoOpen: true, paused: false, model: 'p :: m', stylePrompt: '语气轻松', activeTab: 'reports' })
 assert.equal(T.normalizeSettings({}).stepEvery, 5)
+assert.equal(T.normalizeSettings({}).activeTab, 'reports')
+assert.equal(T.normalizeSettings({ activeTab: 'qa' }).activeTab, 'qa')
+assert.equal(T.normalizeSettings({ activeTab: 'bogus' }).activeTab, 'reports')
 assert.equal(T.normalizeSettings({ stepEvery: 0 }).stepEvery, 0)
 assert.equal(T.normalizeSettings({ stepEvery: 10 }).stepEvery, 10)
 assert.deepEqual(T.parseModelSetting('deepseek :: deepseek-chat'), { provider: 'deepseek', id: 'deepseek-chat' })

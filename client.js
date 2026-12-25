@@ -28,7 +28,7 @@ window.__ModuleLoader__.load({
     const MAX_QUESTION_INPUT = 2000
     const TURN_END_MIN_GAP_MS = 15000
     const RETRY_BACKOFF_MS = 30000
-    const DEFAULT_SETTINGS = { intervalSeconds: 60, stepEvery: 5, turnEnd: true, autoOpen: true, paused: false, model: '', stylePrompt: '' }
+    const DEFAULT_SETTINGS = { intervalSeconds: 60, stepEvery: 5, turnEnd: true, autoOpen: true, paused: false, model: '', stylePrompt: '', activeTab: 'reports' }
     const INTERVAL_CHOICES = [30, 60, 120, 300]
     const STEP_CHOICES = [0, 3, 5, 10]
     const MAX_STYLE_PROMPT = 500
@@ -122,6 +122,7 @@ window.__ModuleLoader__.load({
         reportFailed: '这次没播报出来：{message}',
         reportTokens: '输出 {n} tokens',
         reportMadeAt: '生成于 {time}',
+        newReportsHint: '有新播报',
         qaTitle: '私下提问',
         qaDesc: '只在这里解释给你听，不会发到左边的对话里，也不会打扰它干活',
         qaEmpty: '有什么看不懂的地方？在下面问一句，它会结合当前工作记录详细讲给你听。',
@@ -254,6 +255,7 @@ window.__ModuleLoader__.load({
         reportFailed: 'This report failed: {message}',
         reportTokens: '{n} output tokens',
         reportMadeAt: 'Written at {time}',
+        newReportsHint: 'New reports',
         qaTitle: 'Private Q&A',
         qaDesc: 'Answers stay here — never posted to the chat on the left, never interrupting the agent',
         qaEmpty: 'Not sure about something? Ask below and get a fuller explanation grounded in the current work.',
@@ -463,6 +465,7 @@ window.__ModuleLoader__.load({
         paused: r.paused === true,
         model: typeof r.model === 'string' ? r.model : '',
         stylePrompt: typeof r.stylePrompt === 'string' ? r.stylePrompt.slice(0, MAX_STYLE_PROMPT) : '',
+        activeTab: r.activeTab === 'qa' ? 'qa' : 'reports',
       }
     }
 
@@ -1235,8 +1238,15 @@ window.__ModuleLoader__.load({
 .pw-thinking{display:flex;align-items:center;gap:8px;margin-top:8px;padding:9px 11px;border:1px dashed var(--dsw-alias-border-l2);border-radius:12px;color:var(--dsw-alias-label-secondary);font-size:12px}
 .pw-spinner{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 25%,transparent);border-top-color:var(--dsw-alias-brand-primary);animation:pw-spin .9s linear infinite;flex:none}
 .pw-error{margin-top:8px;padding:8px 11px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 35%,var(--dsw-alias-border-l1));border-radius:12px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5;word-break:break-word}
-.pw-qa-section{margin-top:16px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l1)}
-.pw-qa-desc{margin-top:4px;font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
+.pw-tabs{display:flex;align-items:center;gap:4px;padding:3px;border-radius:12px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1)}
+.pw-tab{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12.5px;font-weight:550;cursor:pointer;position:relative;white-space:nowrap}
+.pw-tab:hover{color:var(--dsw-alias-label-primary)}
+.pw-tabs .pw-tab[data-active="true"]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,var(--dsw-alias-bg-base));color:var(--dsw-alias-brand-primary);font-weight:650;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-brand-primary) 30%,transparent)}
+.pw-tab:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.pw-tab-dot{width:6px;height:6px;border-radius:50%;background:var(--pw-accent);flex:none;box-shadow:0 0 0 2px color-mix(in srgb,var(--pw-accent) 20%,transparent)}
+.pw-tab-panel{margin-top:8px}
+.pw-qa-section{margin-top:8px}
+.pw-qa-desc{margin:0 0 6px;font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
 .pw-qa-empty{margin-top:8px;padding:14px 14px;border:1px dashed var(--dsw-alias-border-l2);border-radius:12px;font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.6}
 .pw-qa-list{margin-top:8px;display:flex;flex-direction:column;gap:9px}
 .pw-qa-card{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1);padding:10px 11px}
@@ -1252,7 +1262,7 @@ window.__ModuleLoader__.load({
 .pw-code:last-child{margin-bottom:0}
 .pw-inline-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;padding:1px 4px;border-radius:4px;background:var(--dsw-alias-bg-layer-2)}
 .pw-qa-meta{margin-top:7px;font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;word-break:break-word}
-.pw-qa-composer{margin-top:10px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-layer-1)}
+.pw-qa-composer{margin:0 0 8px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-layer-1)}
 .pw-qa-input{display:block;width:100%;min-height:58px;max-height:180px;padding:7px 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.55;resize:vertical;box-sizing:border-box}
 .pw-qa-input::placeholder{color:var(--dsw-alias-label-secondary);opacity:.8}
 .pw-qa-input:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
@@ -1538,16 +1548,9 @@ window.__ModuleLoader__.load({
       const state = props.state
       const lang = props.lang
       const [draft, setDraft] = useState('')
-      const bottomRef = React.useRef(null)
-      const count = state.qaList.length
+      const orderedQa = state.qaList.slice().reverse()
+      const count = orderedQa.length
       const asking = state.asking
-
-      useEffect(() => {
-        if (!bottomRef.current) return
-        try { bottomRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) } catch (e) {
-          try { bottomRef.current.scrollIntoView(false) } catch (_) {}
-        }
-      }, [count, asking])
 
       const submit = () => {
         const text = draft.trim()
@@ -1557,33 +1560,6 @@ window.__ModuleLoader__.load({
       }
 
       return h('section', { className: 'pw-section pw-qa-section' },
-        h('div', { className: 'pw-section-head' },
-          h('div', { className: 'pw-section-title' },
-            h(Glyph, { name: 'chat', size: 12 }),
-            t(lang, 'qaTitle'),
-            count > 0 ? h('span', { className: 'pw-count' }, String(count)) : null
-          )
-        ),
-        h('div', { className: 'pw-qa-desc' }, t(lang, 'qaDesc')),
-        count === 0 && !asking ? h('div', { className: 'pw-qa-empty' }, t(lang, 'qaEmpty')) : null,
-        count > 0 ? h('div', { className: 'pw-qa-list' },
-          state.qaList.map((item, i) => h(QaItem, { key: item.id, item, lang, now: state.now, latest: i === count - 1 }))
-        ) : null,
-        asking ? h('div', { className: 'pw-qa-card is-latest' },
-          h('div', { className: 'pw-qa-card-top' },
-            h('span', { className: 'pw-qa-badge' }, t(lang, 'qaYou')),
-            h('span', { className: 'pw-qa-time' }, t(lang, 'justNow'))
-          ),
-          state.pendingQuestion ? h('div', { className: 'pw-qa-q' }, state.pendingQuestion) : null,
-          h('div', { className: 'pw-thinking', style: { marginTop: '8px', marginLeft: 0, marginRight: 0 } },
-            h('span', { className: 'pw-spinner' }),
-            h('span', null, t(lang, 'qaAsking'))
-          )
-        ) : null,
-        state.askError && !asking ? h('div', { className: 'pw-error' },
-          t(lang, 'qaAskFailed', { message: truncate(state.askError, 200) })
-        ) : null,
-        h('div', { ref: bottomRef, style: { height: '1px' } }),
         h('div', { className: 'pw-qa-composer' },
           h('textarea', {
             className: 'pw-qa-input',
@@ -1609,7 +1585,26 @@ window.__ModuleLoader__.load({
               onClick: submit,
             }, h(Glyph, { name: 'spark', size: 12 }), t(lang, 'qaSend'))
           )
-        )
+        ),
+        h('div', { className: 'pw-qa-desc' }, t(lang, 'qaDesc')),
+        asking ? h('div', { className: 'pw-qa-card is-latest', style: { marginBottom: '9px' } },
+          h('div', { className: 'pw-qa-card-top' },
+            h('span', { className: 'pw-qa-badge' }, t(lang, 'qaYou')),
+            h('span', { className: 'pw-qa-time' }, t(lang, 'justNow'))
+          ),
+          state.pendingQuestion ? h('div', { className: 'pw-qa-q' }, state.pendingQuestion) : null,
+          h('div', { className: 'pw-thinking', style: { marginTop: '8px' } },
+            h('span', { className: 'pw-spinner' }),
+            h('span', null, t(lang, 'qaAsking'))
+          )
+        ) : null,
+        state.askError && !asking ? h('div', { className: 'pw-error' },
+          t(lang, 'qaAskFailed', { message: truncate(state.askError, 200) })
+        ) : null,
+        count === 0 && !asking ? h('div', { className: 'pw-qa-empty' }, t(lang, 'qaEmpty')) : null,
+        count > 0 ? h('div', { className: 'pw-qa-list' },
+          orderedQa.map((item, i) => h(QaItem, { key: item.id, item, lang, now: state.now, latest: i === 0 }))
+        ) : null
       )
     }
 
@@ -1624,8 +1619,28 @@ window.__ModuleLoader__.load({
       const lang = langOf(locale)
       const [showSettings, setShowSettings] = useState(false)
       const settingsId = React.useId()
+      const activeTab = settings.activeTab === 'qa' ? 'qa' : 'reports'
+      const [hasNew, setHasNew] = useState(false)
+      const prevReportCount = React.useRef(state.reports.length)
+      const tabsRef = React.useRef(null)
 
       useEffect(() => { if (showSettings) hub.ensureModels() }, [showSettings])
+
+      useEffect(() => {
+        const prev = prevReportCount.current
+        prevReportCount.current = state.reports.length
+        if (state.reports.length > prev && activeTab !== 'reports') setHasNew(true)
+        if (activeTab === 'reports' && hasNew) setHasNew(false)
+      }, [state.reports.length, activeTab, hasNew])
+
+      const switchTab = (tab) => {
+        if (tab === activeTab) return
+        hub.updateSettings({ activeTab: tab })
+        if (tab === 'reports') setHasNew(false)
+        setTimeout(() => {
+          try { if (tabsRef.current) tabsRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) } catch (e) {}
+        }, 30)
+      }
 
       const view = state.view
       const now = state.now
@@ -1668,28 +1683,45 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: 'pw-link-btn', onClick: () => hub.updateSettings({ paused: false }) }, t(lang, 'resumeReports'))
           ) : null,
           showSettings ? h(SettingsView, { lang, settings, hub, id: settingsId, models }) : null,
-          h('section', { className: 'pw-section' },
-            h('div', { className: 'pw-section-head' },
-              h('div', { className: 'pw-section-title' },
-                h(Glyph, { name: 'pulse', size: 12 }),
-                t(lang, 'feed'),
-                h('span', { className: 'pw-count' }, String(state.reports.length))
-              )
+          h('div', { ref: tabsRef, className: 'pw-tabs', role: 'tablist', 'aria-label': t(lang, 'title') },
+            h('button', {
+              type: 'button', role: 'tab', className: 'pw-tab',
+              'data-active': activeTab === 'reports' ? 'true' : 'false',
+              'aria-selected': activeTab === 'reports' ? 'true' : 'false',
+              onClick: () => switchTab('reports'),
+            },
+              h(Glyph, { name: 'pulse', size: 13 }),
+              t(lang, 'feed'),
+              h('span', { className: 'pw-count' }, String(state.reports.length)),
+              activeTab !== 'reports' && hasNew ? h('span', { className: 'pw-tab-dot', title: t(lang, 'newReportsHint') }) : null
             ),
-            state.generating ? h('div', { className: 'pw-thinking' },
-              h('span', { className: 'pw-spinner' }),
-              h('span', null, t(lang, 'generating') + ' · ' + t(lang, 'generatingHint'))
-            ) : null,
-            state.lastError && !state.generating ? h('div', { className: 'pw-error' },
-              t(lang, 'reportFailed', { message: truncate(state.lastError, 120) })
-            ) : null,
-            ordered.length === 0
-              ? h(EmptyView, { lang, running: view.running })
-              : h('ul', { className: 'pw-feed' },
-                  ordered.map((r, i) => h(ReportItem, { key: r.id, report: r, lang, latest: i === 0, now }))
-                )
+            h('button', {
+              type: 'button', role: 'tab', className: 'pw-tab',
+              'data-active': activeTab === 'qa' ? 'true' : 'false',
+              'aria-selected': activeTab === 'qa' ? 'true' : 'false',
+              onClick: () => switchTab('qa'),
+            },
+              h(Glyph, { name: 'chat', size: 13 }),
+              t(lang, 'qaTitle'),
+              state.qaList.length > 0 ? h('span', { className: 'pw-count' }, String(state.qaList.length)) : null
+            )
           ),
-          h(QaSection, { watcher, state, lang })
+          activeTab === 'reports'
+            ? h('section', { className: 'pw-section pw-tab-panel', role: 'tabpanel' },
+                state.generating ? h('div', { className: 'pw-thinking' },
+                  h('span', { className: 'pw-spinner' }),
+                  h('span', null, t(lang, 'generating') + ' · ' + t(lang, 'generatingHint'))
+                ) : null,
+                state.lastError && !state.generating ? h('div', { className: 'pw-error' },
+                  t(lang, 'reportFailed', { message: truncate(state.lastError, 120) })
+                ) : null,
+                ordered.length === 0
+                  ? h(EmptyView, { lang, running: view.running })
+                  : h('ul', { className: 'pw-feed' },
+                      ordered.map((r, i) => h(ReportItem, { key: r.id, report: r, lang, latest: i === 0, now }))
+                    )
+              )
+            : h('div', { role: 'tabpanel', className: 'pw-tab-panel' }, h(QaSection, { watcher, state, lang }))
         )
       )
     }
