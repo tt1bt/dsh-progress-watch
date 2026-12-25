@@ -23,6 +23,9 @@ window.__ModuleLoader__.load({
     const SETTINGS_KEY = 'dsh-progress-watch.v2.settings'
     const REPORT_KEY_PREFIX = 'dsh-progress-watch.v4.reports.'
     const MAX_REPORTS = 100
+    const QA_KEY_PREFIX = 'dsh-progress-watch.v1.qa.'
+    const MAX_QA = 30
+    const MAX_QUESTION_INPUT = 2000
     const TURN_END_MIN_GAP_MS = 15000
     const RETRY_BACKOFF_MS = 30000
     const DEFAULT_SETTINGS = { intervalSeconds: 60, stepEvery: 5, turnEnd: true, autoOpen: true, paused: false, model: '', stylePrompt: '' }
@@ -119,6 +122,17 @@ window.__ModuleLoader__.load({
         reportFailed: '这次没播报出来：{message}',
         reportTokens: '输出 {n} tokens',
         reportMadeAt: '生成于 {time}',
+        qaTitle: '私下提问',
+        qaDesc: '只在这里解释给你听，不会发到左边的对话里，也不会打扰它干活',
+        qaEmpty: '有什么看不懂的地方？在下面问一句，它会结合当前工作记录详细讲给你听。',
+        qaPlaceholder: '例如：刚才那个报错是什么意思？为什么要改这个文件？',
+        qaSend: '提问',
+        qaYou: '你问',
+        qaAsking: '正在结合当前工作记录组织解释…',
+        qaAskFailed: '这次没问成：{message}',
+        qaBusy: '上一条提问还在回答中，请稍等片刻',
+        qaKeyHint: 'Enter 发送 · Shift+Enter 换行 · 支持接着追问',
+        qaPrivateTag: '问答',
         thinking: '正在思考…',
         understanding: '正在理解你的要求…',
         organizing: '正在整理思路…',
@@ -240,6 +254,17 @@ window.__ModuleLoader__.load({
         reportFailed: 'This report failed: {message}',
         reportTokens: '{n} output tokens',
         reportMadeAt: 'Written at {time}',
+        qaTitle: 'Private Q&A',
+        qaDesc: 'Answers stay here — never posted to the chat on the left, never interrupting the agent',
+        qaEmpty: 'Not sure about something? Ask below and get a fuller explanation grounded in the current work.',
+        qaPlaceholder: 'e.g. What does that error mean? Why did it edit that file?',
+        qaSend: 'Ask',
+        qaYou: 'You asked',
+        qaAsking: 'Putting together an explanation…',
+        qaAskFailed: 'Question failed: {message}',
+        qaBusy: 'Still answering your previous question — one moment',
+        qaKeyHint: 'Enter to send · Shift+Enter for newline · follow-ups welcome',
+        qaPrivateTag: 'Q&A',
         thinking: 'Thinking…',
         understanding: 'Reading your request…',
         organizing: 'Putting thoughts together…',
@@ -339,6 +364,46 @@ window.__ModuleLoader__.load({
       if (s < 3600) return t(lang, 'minutesAgo', { n: Math.floor(s / 60) })
       if (s < 86400) return t(lang, 'hoursAgo', { n: Math.floor(s / 3600) })
       return t(lang, 'daysAgo', { n: Math.floor(s / 86400) })
+    }
+
+    // Split a model answer into plain-text segments and fenced code blocks.
+    function parseRichText(raw) {
+      const parts = String(raw == null ? '' : raw).replace(/\r/g, '').split('```')
+      const out = []
+      for (let i = 0; i < parts.length; i++) {
+        if (i % 2 === 0) {
+          if (parts[i].trim()) out.push({ type: 'text', text: parts[i].trim() })
+        } else {
+          let body = parts[i]
+          let lang = ''
+          const nl = body.indexOf('\n')
+          const first = (nl >= 0 ? body.slice(0, nl) : body).trim()
+          if (nl >= 0 && first === '') {
+            body = body.slice(1)
+          } else if (nl >= 0 && /^[A-Za-z0-9_+-]{1,24}$/.test(first)) {
+            lang = first
+            body = body.slice(nl + 1)
+          }
+          body = body.replace(/\n+$/, '')
+          if (body.trim()) out.push({ type: 'code', text: body, lang })
+        }
+      }
+      return out
+    }
+
+    function parseInlineCode(text) {
+      const codeParts = String(text || '').split(/`([^`\n]+)`/)
+      const out = []
+      for (let i = 0; i < codeParts.length; i++) {
+        if (!codeParts[i]) continue
+        if (i % 2 === 1) { out.push({ type: 'code', text: codeParts[i] }); continue }
+        const boldParts = codeParts[i].split(/\*\*([^*\n]+)\*\*/)
+        for (let j = 0; j < boldParts.length; j++) {
+          if (!boldParts[j]) continue
+          out.push({ type: j % 2 === 1 ? 'bold' : 'text', text: boldParts[j] })
+        }
+      }
+      return out
     }
 
     function textOf(content) {
@@ -624,6 +689,10 @@ window.__ModuleLoader__.load({
       let reports = Array.isArray(saved.reports)
         ? saved.reports.filter(r => r && typeof r.id === 'string' && typeof r.time === 'number' && typeof r.text === 'string').slice(-MAX_REPORTS)
         : []
+      const savedQa = readJSON(QA_KEY_PREFIX + sessionId, null)
+      let qaList = Array.isArray(savedQa)
+        ? savedQa.filter(r => r && typeof r.id === 'string' && typeof r.question === 'string' && typeof r.answer === 'string' && typeof r.time === 'number').slice(-MAX_QA)
+        : []
       let lastSeenSeq = typeof saved.lastSeenSeq === 'number' ? saved.lastSeenSeq : null
       let lastReportAt = typeof saved.lastReportAt === 'number' ? saved.lastReportAt : 0
       let lastReportSeq = typeof saved.lastReportSeq === 'number' ? saved.lastReportSeq : -1
@@ -638,6 +707,10 @@ window.__ModuleLoader__.load({
         stepsSinceReport: 0,
         generating: false,
         lastError: null,
+        qaList,
+        asking: false,
+        askError: null,
+        pendingQuestion: '',
       })
 
       let binding = null
@@ -646,6 +719,7 @@ window.__ModuleLoader__.load({
       let disposed = false
       let pendingTrigger = null
       let inflight = null
+      let askController = null
       let nextAttemptAt = 0
       let lastMaxSeq = -1
       let stepsSinceReport = 0
@@ -653,6 +727,21 @@ window.__ModuleLoader__.load({
 
       function persist() {
         writeJSON(REPORT_KEY_PREFIX + sessionId, { reports, lastSeenSeq, lastReportAt, lastReportSeq })
+      }
+
+      function persistQa() {
+        writeJSON(QA_KEY_PREFIX + sessionId, qaList)
+      }
+
+      function buildLiveHint(lang) {
+        try {
+          const snapshot = store.getSnapshot()
+          const activity = describeActivity(snapshot.view, lang)
+          let hint = [activity.label, activity.detail].filter(Boolean).join(' · ')
+          if (snapshot.view.turn > 0) hint += ' · ' + t(lang, 'turnN', { n: snapshot.view.turn })
+          if (snapshot.view.step > 0) hint += ' · ' + t(lang, 'stepN', { n: snapshot.view.step })
+          return hint
+        } catch (e) { return '' }
       }
 
       function publish(patch) {
@@ -710,14 +799,7 @@ window.__ModuleLoader__.load({
         publish({ generating: true, lastError: null })
 
         const lang = hub.currentLang()
-        let hint = ''
-        try {
-          const snapshot = store.getSnapshot()
-          const activity = describeActivity(snapshot.view, lang)
-          hint = [activity.label, activity.detail].filter(Boolean).join(' · ')
-          if (snapshot.view.turn > 0) hint += ' · ' + t(lang, 'turnN', { n: snapshot.view.turn })
-          if (snapshot.view.step > 0) hint += ' · ' + t(lang, 'stepN', { n: snapshot.view.step })
-        } catch (e) {}
+        const hint = buildLiveHint(lang)
 
         const payload = {
           sessionId,
@@ -811,11 +893,76 @@ window.__ModuleLoader__.load({
         startGenerate('manual', true)
       }
 
+      function askQuestion(raw) {
+        if (disposed || askController) return
+        const question = String(raw == null ? '' : raw).trim().slice(0, MAX_QUESTION_INPUT)
+        if (!question) return
+        const lang = hub.currentLang()
+        const settings = hub.settingsStore.getSnapshot()
+        const conn = hub.connection
+        const controller = new AbortController()
+        askController = controller
+        publish({ asking: true, askError: null, pendingQuestion: question })
+
+        const payload = {
+          sessionId,
+          question,
+          language: lang,
+          model: parseModelSetting(settings.model),
+          hint: buildLiveHint(lang),
+          history: qaList.slice(-3).map(item => ({ question: item.question, answer: item.answer })),
+        }
+        Promise.resolve()
+          .then(() => {
+            if (!conn) throw new Error('连接尚未就绪')
+            return conn.rpc.call(CHANNEL, 'ask', payload, controller.signal)
+          })
+          .then((res) => {
+            if (controller.signal.aborted) return
+            if (!res || !res.ok) throw new Error((res && res.error && res.error.message) || '请求失败')
+            const value = res.value
+            if (!value) throw new Error('empty answer')
+            if (value.busy) {
+              publish({ asking: false, askError: t(lang, 'qaBusy'), pendingQuestion: '' })
+              return
+            }
+            const answer = String(value.text || '').trim()
+            if (!answer) throw new Error('empty answer')
+            const item = {
+              id: 'qa-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+              question: value.question || question,
+              answer,
+              time: value.time || Date.now(),
+              model: value.model || '',
+              provider: value.provider || '',
+              usage: value.usage || null,
+            }
+            qaList = qaList.concat([item])
+            if (qaList.length > MAX_QA) qaList = qaList.slice(qaList.length - MAX_QA)
+            persistQa()
+            if (askController === controller) askController = null
+            publish({ qaList, asking: false, askError: null, pendingQuestion: '' })
+          })
+          .catch((err) => {
+            if (askController === controller) askController = null
+            if (controller.signal.aborted || disposed) { publish({ asking: false, pendingQuestion: '' }); return }
+            publish({ asking: false, askError: String((err && err.message) || err), pendingQuestion: '' })
+          })
+          .finally(() => {
+            if (askController === controller) {
+              askController = null
+              publish({ asking: false })
+            }
+          })
+      }
+
       function dispose() {
         if (disposed) return
         disposed = true
         if (inflight) { try { inflight.abort() } catch (e) {} }
         inflight = null
+        if (askController) { try { askController.abort() } catch (e) {} }
+        askController = null
         if (unsubEvents) { try { unsubEvents() } catch (e) {} }
         if (unsubSession) { try { unsubSession() } catch (e) {} }
         unsubEvents = null
@@ -823,7 +970,7 @@ window.__ModuleLoader__.load({
         binding = null
       }
 
-      return { store, tick, analyze, syncBinding, dispose, recordNow }
+      return { store, tick, analyze, syncBinding, dispose, recordNow, askQuestion }
     }
 
     // ---------------------------------------------------------------- hub
@@ -989,6 +1136,8 @@ window.__ModuleLoader__.load({
           return h('svg', common, h('path', { d: 'M8 5.5v13l10.5-6.5L8 5.5Z' }))
         case 'spark':
           return h('svg', common, h('path', { d: 'm12 3 1.9 6.3L20 11l-6.1 1.7L12 19l-1.9-6.3L4 11l6.1-1.7L12 3Z' }))
+        case 'chat':
+          return h('svg', common, h('path', { d: 'M4.5 5.5h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.5 3.5V6.5a1 1 0 0 1 1-1Z' }))
         case 'gear':
           return h('svg', common, h('circle', { cx: 12, cy: 12, r: 3.1 }), h('path', { d: 'M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7' }))
         case 'plus':
@@ -1086,6 +1235,33 @@ window.__ModuleLoader__.load({
 .pw-thinking{display:flex;align-items:center;gap:8px;margin-top:8px;padding:9px 11px;border:1px dashed var(--dsw-alias-border-l2);border-radius:12px;color:var(--dsw-alias-label-secondary);font-size:12px}
 .pw-spinner{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 25%,transparent);border-top-color:var(--dsw-alias-brand-primary);animation:pw-spin .9s linear infinite;flex:none}
 .pw-error{margin-top:8px;padding:8px 11px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 35%,var(--dsw-alias-border-l1));border-radius:12px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5;word-break:break-word}
+.pw-qa-section{margin-top:16px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l1)}
+.pw-qa-desc{margin-top:4px;font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
+.pw-qa-empty{margin-top:8px;padding:14px 14px;border:1px dashed var(--dsw-alias-border-l2);border-radius:12px;font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.6}
+.pw-qa-list{margin-top:8px;display:flex;flex-direction:column;gap:9px}
+.pw-qa-card{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1);padding:10px 11px}
+.pw-qa-card.is-latest{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 38%,var(--dsw-alias-border-l1))}
+.pw-qa-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+.pw-qa-badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 11%,transparent);white-space:nowrap}
+.pw-qa-time{font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pw-qa-q{font-size:12.5px;font-weight:600;line-height:1.55;color:var(--dsw-alias-label-primary);white-space:pre-wrap;word-break:break-word}
+.pw-qa-a{margin-top:7px;padding-top:7px;border-top:1px solid var(--dsw-alias-border-l1);font-size:13px;line-height:1.65;color:var(--dsw-alias-label-primary);word-break:break-word}
+.pw-qa-p{margin:0 0 6px;white-space:pre-wrap}
+.pw-qa-p:last-child{margin-bottom:0}
+.pw-code{margin:6px 0;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.55;overflow-x:auto;white-space:pre}
+.pw-code:last-child{margin-bottom:0}
+.pw-inline-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;padding:1px 4px;border-radius:4px;background:var(--dsw-alias-bg-layer-2)}
+.pw-qa-meta{margin-top:7px;font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;word-break:break-word}
+.pw-qa-composer{margin-top:10px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-layer-1)}
+.pw-qa-input{display:block;width:100%;min-height:58px;max-height:180px;padding:7px 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.55;resize:vertical;box-sizing:border-box}
+.pw-qa-input::placeholder{color:var(--dsw-alias-label-secondary);opacity:.8}
+.pw-qa-input:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.pw-qa-composer-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+.pw-qa-keyhint{font-size:11px;color:var(--dsw-alias-label-secondary);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pw-qa-send{flex:none;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 12px;border:0;border-radius:8px;background:var(--dsw-alias-brand-primary);color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.pw-qa-send:hover:not(:disabled){filter:brightness(1.06)}
+.pw-qa-send:disabled{opacity:.45;cursor:default}
+.pw-qa-send:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
 .pw-empty{margin-top:8px;padding:26px 16px 20px;text-align:center;border:1px dashed var(--dsw-alias-border-l2);border-radius:14px}
 .pw-empty-art{color:var(--dsw-alias-label-secondary);opacity:.8;display:flex;justify-content:center}
 .pw-empty-title{margin-top:8px;font-size:14px;font-weight:600}
@@ -1323,6 +1499,120 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function RichAnswer(props) {
+      const blocks = parseRichText(props.text)
+      return h('div', { className: 'pw-qa-a' },
+        blocks.map((b, i) => b.type === 'code'
+          ? h('pre', { key: i, className: 'pw-code' }, h('code', null, b.text))
+          : h('p', { key: i, className: 'pw-qa-p' },
+              parseInlineCode(b.text).map((seg, j) => seg.type === 'code'
+                ? h('code', { key: j, className: 'pw-inline-code' }, seg.text)
+                : seg.type === 'bold'
+                  ? h('strong', { key: j }, seg.text)
+                  : h(React.Fragment, { key: j }, seg.text))
+            ))
+      )
+    }
+
+    function QaItem(props) {
+      const item = props.item
+      const lang = props.lang
+      const now = props.now
+      const meta = []
+      if (item.model) meta.push(item.model)
+      if (item.usage && typeof item.usage.outputTokens === 'number' && item.usage.outputTokens > 0) meta.push(t(lang, 'reportTokens', { n: item.usage.outputTokens }))
+      meta.push(t(lang, 'reportMadeAt', { time: formatClock(item.time) }))
+      return h('div', { className: 'pw-qa-card' + (props.latest ? ' is-latest' : '') },
+        h('div', { className: 'pw-qa-card-top' },
+          h('span', { className: 'pw-qa-badge' }, t(lang, 'qaYou')),
+          h('time', { className: 'pw-qa-time', title: t(lang, 'reportMadeAt', { time: formatClock(item.time) }) }, formatAgo(item.time, now, lang))
+        ),
+        h('div', { className: 'pw-qa-q' }, item.question),
+        h(RichAnswer, { text: item.answer }),
+        meta.length ? h('div', { className: 'pw-qa-meta' }, meta.join(' · ')) : null
+      )
+    }
+
+    function QaSection(props) {
+      const watcher = props.watcher
+      const state = props.state
+      const lang = props.lang
+      const [draft, setDraft] = useState('')
+      const bottomRef = React.useRef(null)
+      const count = state.qaList.length
+      const asking = state.asking
+
+      useEffect(() => {
+        if (!bottomRef.current) return
+        try { bottomRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) } catch (e) {
+          try { bottomRef.current.scrollIntoView(false) } catch (_) {}
+        }
+      }, [count, asking])
+
+      const submit = () => {
+        const text = draft.trim()
+        if (!text || asking) return
+        watcher.askQuestion(text)
+        setDraft('')
+      }
+
+      return h('section', { className: 'pw-section pw-qa-section' },
+        h('div', { className: 'pw-section-head' },
+          h('div', { className: 'pw-section-title' },
+            h(Glyph, { name: 'chat', size: 12 }),
+            t(lang, 'qaTitle'),
+            count > 0 ? h('span', { className: 'pw-count' }, String(count)) : null
+          )
+        ),
+        h('div', { className: 'pw-qa-desc' }, t(lang, 'qaDesc')),
+        count === 0 && !asking ? h('div', { className: 'pw-qa-empty' }, t(lang, 'qaEmpty')) : null,
+        count > 0 ? h('div', { className: 'pw-qa-list' },
+          state.qaList.map((item, i) => h(QaItem, { key: item.id, item, lang, now: state.now, latest: i === count - 1 }))
+        ) : null,
+        asking ? h('div', { className: 'pw-qa-card is-latest' },
+          h('div', { className: 'pw-qa-card-top' },
+            h('span', { className: 'pw-qa-badge' }, t(lang, 'qaYou')),
+            h('span', { className: 'pw-qa-time' }, t(lang, 'justNow'))
+          ),
+          state.pendingQuestion ? h('div', { className: 'pw-qa-q' }, state.pendingQuestion) : null,
+          h('div', { className: 'pw-thinking', style: { marginTop: '8px', marginLeft: 0, marginRight: 0 } },
+            h('span', { className: 'pw-spinner' }),
+            h('span', null, t(lang, 'qaAsking'))
+          )
+        ) : null,
+        state.askError && !asking ? h('div', { className: 'pw-error' },
+          t(lang, 'qaAskFailed', { message: truncate(state.askError, 200) })
+        ) : null,
+        h('div', { ref: bottomRef, style: { height: '1px' } }),
+        h('div', { className: 'pw-qa-composer' },
+          h('textarea', {
+            className: 'pw-qa-input',
+            rows: 2,
+            maxLength: MAX_QUESTION_INPUT,
+            value: draft,
+            placeholder: t(lang, 'qaPlaceholder'),
+            'aria-label': t(lang, 'qaTitle'),
+            onChange: (e) => setDraft(e.target.value),
+            onKeyDown: (e) => {
+              if (e.key !== 'Enter' || e.shiftKey) return
+              const ne = e.nativeEvent || e
+              if (ne.isComposing || e.keyCode === 229 || ne.keyCode === 229) return
+              e.preventDefault()
+              submit()
+            },
+          }),
+          h('div', { className: 'pw-qa-composer-bar' },
+            h('span', { className: 'pw-qa-keyhint' }, t(lang, 'qaKeyHint')),
+            h('button', {
+              type: 'button', className: 'pw-qa-send',
+              disabled: asking || !draft.trim(),
+              onClick: submit,
+            }, h(Glyph, { name: 'spark', size: 12 }), t(lang, 'qaSend'))
+          )
+        )
+      )
+    }
+
     function PanelView(props) {
       const hub = props.hub
       const sessionId = props.sessionId
@@ -1398,7 +1688,8 @@ window.__ModuleLoader__.load({
               : h('ul', { className: 'pw-feed' },
                   ordered.map((r, i) => h(ReportItem, { key: r.id, report: r, lang, latest: i === 0, now }))
                 )
-          )
+          ),
+          h(QaSection, { watcher, state, lang })
         )
       )
     }
@@ -1487,7 +1778,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight', 'sessions', 'connection'],
       apply,
-      __testing: { analyzeEntries, describeActivity, describeStatus, normalizeSettings, parseModelSetting, countStepsAfter, formatElapsed, formatAgo, STR, STYLE_PRESETS, MAX_STYLE_PROMPT },
+      __testing: { analyzeEntries, describeActivity, describeStatus, normalizeSettings, parseModelSetting, countStepsAfter, formatElapsed, formatAgo, parseRichText, parseInlineCode, STR, STYLE_PRESETS, MAX_STYLE_PROMPT },
     }
   },
 })

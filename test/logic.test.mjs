@@ -122,5 +122,23 @@ for (const k of used) {
 assert.equal(typeof mod.__testing.reportFromObservation, 'undefined')
 assert.ok(code.includes("conn.rpc.call(CHANNEL, 'generate'"))
 assert.ok(code.includes("'generate'"))
+assert.ok(code.includes("conn.rpc.call(CHANNEL, 'ask'"))
+
+// 10. Q&A rich-text splitter: plain paragraphs, fenced code blocks and inline code
+const rt = T.parseRichText('第一段解释。\n第二行。```js\nconst a = `hi`;\n```中间说明\n```\nplain code\n```')
+assert.deepEqual(rt.map(b => b.type), ['text', 'code', 'text', 'code'])
+assert.equal(rt[0].text, '第一段解释。\n第二行。')
+assert.equal(rt[1].lang, 'js')
+assert.equal(rt[1].text, 'const a = `hi`;')
+assert.equal(rt[2].text, '中间说明')
+assert.equal(rt[3].lang, '')
+assert.equal(rt[3].text, 'plain code')
+assert.deepEqual(T.parseRichText(''), [])
+const inline = T.parseInlineCode('使用 `useState` 保存状态，不要用 `let`。')
+assert.deepEqual(inline.map(s => s.type), ['text', 'code', 'text', 'code', 'text'])
+const boldInline = T.parseInlineCode('两个条件**必须同时满足**，而 `a ** b` 不拆。')
+assert.deepEqual(boldInline.map(s => s.type), ['text', 'bold', 'text', 'code', 'text'])
+assert.equal(boldInline[1].text, '必须同时满足')
+assert.equal(boldInline[3].text, 'a ** b')
 
 console.log('progress-watch logic checks passed (' + used.size + ' copy keys)')

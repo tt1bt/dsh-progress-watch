@@ -28,6 +28,7 @@
     - `turnEnd`：`analyze()` 发现新的 `turnEnd.seq > lastSeenSeq`，且 settings.turnEnd、未暂停、距上次 ≥ 15 秒时置 `pendingTrigger='turnEnd'`。
     - 成功后 `lastReportAt = report.time`、`lastReportSeq = 开始生成时的 maxSeq`（生成期间新完成的步骤算下一条）；失败后 `nextAttemptAt = now + 30s` 并显示错误提示。
     - 手动「让模型汇报」：不受暂停/门槛影响，直接 `startGenerate('manual')`。
+  - 私下提问（`askQuestion` + `QaSection`）：面板最底部普通流式输入框（不用 `position: sticky` 悬浮，避免在半透明毛玻璃主题下透出底层文字造成重影），Enter 发送（兼容中文输入法 `isComposing` 不触发发送）、Shift+Enter 换行；回答正序显示在输入框正上方，最新一条贴底。问答存在独立 localStorage 键 `dsh-progress-watch.v1.qa.<sessionId>`（最多 30 条），**不修改 `lastReportAt` / `lastReportSeq`**，不影响自动播报调度，也不受「暂停自动播报」限制。并发锁 `askController` 与播报 `inflight` 独立；请求带最近 3 轮问答记录作追问上下文、当前精简工作记录（12000 字预算）与实时状态 hint。宿主 `ask` 用独立的讲解者 system 提示（`purpose: 'progress-watch-ask'`、`maxTokens` 1800、最长文本 4000 字、超时 120 秒），允许 Markdown 代码块与列表，前端用 `parseRichText` / `parseInlineCode` 纯函数渲染成 `<pre>` / `<code>`（纯 React 文本节点，无 HTML 注入风险）。
   - 自动打开、标题栏按钮、引导页、设置面板、无障碍等沿用 v1。
 
 ## 为什么是“时间 + 步数”双门槛

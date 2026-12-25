@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { __testing, apply } from '../index.js'
 
-const { buildTranscript, buildPrompt } = __testing
+const { buildTranscript, buildPrompt, buildAskPrompt, ASK_MAX_TOKENS } = __testing
 
 // 1. transcript keeps user/assistant/tool text, drops prompts, reasoning and injections
 const history = [
@@ -82,6 +82,15 @@ const ctx = {
         config: { maxTokens: 400, ...extra },
         stream(options) {
           captured = options
+          if (options.purpose === 'progress-watch-ask') {
+            const answer = '先直接回答你的问题：这段代码的作用是给配置加上默认值。\n\n```js\nconst cfg = { ...defaults, ...user }\n```\n\n' + '这里的细节解释'.repeat(120) + '（完）'
+            return (async function* () {
+              yield { type: 'text-delta', index: 0, text: answer }
+              yield { type: 'block-end', index: 0, block: { type: 'text', text: answer } }
+              yield { type: 'usage', usage: { inputTokens: 500, outputTokens: 600 } }
+              yield { type: 'finish', reason: { kind: 'stop' } }
+            })()
+          }
           return (async function* () {
             yield { type: 'text-delta', index: 0, text: '模型正在' }
             yield { type: 'text-delta', index: 0, text: '修复 bug，下一步会运行测试。' }
@@ -135,5 +144,51 @@ assert.equal(captured.purpose, 'progress-watch-report')
 const denied = await registered('generate', { sessionId: 'session-1' }, new AbortController().signal, { principal: { kind: 'guest' } })
 assert.equal(denied.ok, false)
 assert.equal(denied.error.code, 'progress-watch/forbidden')
+
+// 6. private Q&A (`ask`): separate explainer prompt, longer budget, follow-up history, never calls tools
+const ap = buildAskPrompt('zh', '这里为什么要这么改？', transcript, '正在看代码', [
+  { question: '第 1 轮问题', answer: '第 1 轮答案' },
+  { question: '第 2 轮问题', answer: '第 2 轮答案' },
+  { question: '第 3 轮问题', answer: '第 3 轮答案' },
+  { question: '第 4 轮问题', answer: '第 4 轮答案' },
+  { question: '第 5 轮问题', answer: '第 5 轮答案' },
+])
+assert.ok(ap.system.includes('讲解者'))
+assert.ok(ap.user.includes('这里为什么要这么改？'))
+assert.ok(ap.user.includes('第 5 轮问题') && ap.user.includes('第 4 轮问题') && ap.user.includes('第 3 轮问题'))
+assert.ok(!ap.user.includes('第 1 轮问题'), 'only the last 3 QA rounds are included')
+assert.ok(!ap.user.includes('第 2 轮问题'))
+assert.ok(ap.user.includes('200~600 字'))
+const apEn = buildAskPrompt('en', 'Why?', transcript, '', [])
+assert.ok(apEn.system.includes('explainer') && apEn.user.includes('Why?'))
+
+captured = null
+const emptyAsk = await registered('ask', { sessionId: 'session-1', question: '   ' }, new AbortController().signal, { principal: { kind: 'owner' } })
+assert.equal(emptyAsk.ok, false)
+assert.equal(captured, null, 'empty question must not call the model')
+
+const askRes = await registered('ask', {
+  sessionId: 'session-1', question: '为什么用展开运算符合并配置？', language: 'zh', model: null,
+  hint: '正在看代码', history: [{ question: '上一个问题是什么', answer: '上一个答案是默认值' }],
+}, new AbortController().signal, { principal: { kind: 'owner' } })
+assert.equal(askRes.ok, true, JSON.stringify(askRes))
+assert.ok(askRes.value.text.length > 600, 'long answers are not cut at the report limit')
+assert.ok(askRes.value.text.includes('```js'), 'code blocks preserved')
+assert.ok(askRes.value.text.endsWith('（完）'))
+assert.equal(askRes.value.question, '为什么用展开运算符合并配置？')
+assert.ok(captured, 'ask called the model')
+assert.equal(captured.purpose, 'progress-watch-ask')
+assert.equal(captured.maxTokens, ASK_MAX_TOKENS)
+assert.ok(captured.system.includes('讲解者') && !captured.system.includes('进度播报员'))
+assert.equal(captured.messages.length, 1)
+const askWire = captured.messages[0].content[0].text
+assert.ok(askWire.includes('为什么用展开运算符合并配置？'))
+assert.ok(askWire.includes('上一个问题是什么'))
+assert.ok(askWire.includes('请修复这个 bug'), 'session transcript included as background')
+assert.equal(captured.tools, undefined)
+assert.ok(!askWire.includes('TOP SECRET SYSTEM PROMPT'))
+
+const askDenied = await registered('ask', { sessionId: 'session-1', question: 'hi' }, new AbortController().signal, { principal: { kind: 'guest' } })
+assert.equal(askDenied.ok, false)
 
 console.log('progress-watch host checks passed')
